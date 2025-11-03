@@ -1,0 +1,99 @@
+
+
+define
+
+  # Attributes
+  attribute type, value string;
+  attribute name, value string;
+  attribute robot_id , value string;
+  attribute mission_id, value string;
+  attribute object_id, value string;
+  attribute room_id, value string;
+  attribute room_name, value string;
+  attribute discription, value string;
+  attribute priority, value integer;
+  attribute size, value string;
+  attribute status, value string;
+  attribute confidence, value double;
+  attribute fire_status, value boolean;
+  attribute x_pos, value double;
+  attribute y_pos, value double;
+  attribute z_pos, value double;
+  # attribute timestamp, value integer;
+
+
+  # Base entity
+  entity dcmdbot,
+    owns name,
+    plays located_at:subject,
+    plays assigned_to:robot,
+    plays exchange:exchange_to;
+
+  entity mission,
+    owns discription,
+    plays exchange:info,
+    plays assigned_to:mission;
+
+  entity coordinates,
+    owns x_pos,
+    owns y_pos,
+    owns z_pos,
+    plays in_room:coordinate,
+    plays located_at:location;
+
+  entity room,
+    owns room_name,
+    owns room_id,
+    owns fire_status,
+    plays exchange:info,
+    plays in_room:room,
+    plays located_in:container;
+
+  # Object of interest entity
+  entity dog,
+    owns size,
+    owns confidence,
+    # owns timestamp,
+    plays located_at:subject,
+    plays exchange:info,
+	  plays located_in:subject;
+
+  # Subtypes of object
+
+
+  entity human,
+    owns status,
+    owns confidence,
+    # owns timestamp,
+    plays located_at:subject,
+    plays exchange:info,
+	  plays located_in:subject;
+
+  entity fire,
+    owns fire_status,
+    owns confidence,
+    # owns timestamp,
+    plays located_at:subject,
+    plays exchange:info,
+	  plays located_in:subject;
+
+
+  # Relations
+  relation assign_priority,
+    owns priority,
+    relates patient;
+  relation assigned_to,
+    relates robot,
+    relates mission;
+  relation located_at,
+    relates subject,
+    relates location;
+  relation located_in,
+    relates subject,
+    relates container;
+  relation exchange,
+    relates exchange_to,
+    relates info;
+  relation in_room,
+    relates coordinate,
+    relates room;

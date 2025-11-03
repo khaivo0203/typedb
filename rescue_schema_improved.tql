@@ -1,0 +1,262 @@
+define  
+  # ============ Attributes ============
+  attribute name, value string;
+  attribute robot_id, value string;
+  attribute mission_id, value string;
+  attribute object_id, value string;
+  attribute room_id, value string;
+  attribute description, value string; 
+  attribute priority_score, value double;  
+  attribute size, value string @values("small", "medium", "large");  
+  attribute status, value string;
+  attribute confidence, value double; 
+  attribute fire_status, value string @values("active", "contained", "extinguished");
+  attribute distance_to_fire, value double;
+  attribute timestamp, value datetime;
+  attribute last_updated, value datetime;
+  
+  # Position attributes
+  attribute x_pos, value double;
+  attribute y_pos, value double;
+  attribute z_pos, value double;
+  
+  # Robot-specific
+  attribute battery_level, value double @range(0.0..100.0);
+  attribute max_payload, value double;
+  attribute sensor_type, value string;
+  
+  # Mission-specific
+  attribute mission_status, value string @values("planned", "active", "completed", "failed", "aborted");
+  
+  # Species for animals
+  attribute species, value string;
+  
+  # Health status
+  attribute health_status, value string @values("healthy", "injured", "critical", "deceased");
+  attribute is_current, value boolean;
+
+  # ============ Base Entities ============
+  entity robot,
+    owns name,
+    owns robot_id @key,
+    owns battery_level,
+    owns max_payload,
+    owns sensor_type @card(0..),
+    plays located_at:subject,
+    plays assigned_to:robot,
+    plays exchange:exchange_to,
+    plays rescue_action:rescuer;
+
+  entity mission,
+    owns mission_id @key,
+    owns description,
+    owns mission_status,
+    owns timestamp,
+    plays exchange:info,
+    plays assigned_to:mission,
+    plays mission_event:mission;
+
+  entity coordinates,
+    owns x_pos,
+    owns y_pos,
+    owns z_pos,
+    plays located_at:location;
+
+  entity priority,
+    owns priority_score,
+    owns timestamp,
+    owns is_current,
+    plays assign_priority:priority_scores;
+
+  # ============ Room Integration ============
+  entity room,
+    owns room_id @key,
+    owns name,
+    plays located_in:container,
+    plays incident_location:affected_room;
+
+  # ============ Object Hierarchy ============
+  entity object @abstract,
+    owns object_id @key,
+    owns confidence,
+    owns last_updated,
+    plays located_at:subject,
+    plays located_in:subject;
+
+
+    # Environmental hazards
+    entity fire, sub object,
+        owns fire_status,
+        plays incident_location:subject;
+    
+    entity smoke, sub object;
+    
+    entity obstacle, sub object,
+        owns size;
+
+    # Victims requiring rescue
+    entity victim @abstract, sub object,
+        owns distance_to_fire,
+        owns health_status,
+        plays assign_priority:patient,
+        plays rescue_action:rescued_object;
+        
+        entity human, sub victim,
+            owns status;  # conscious/unconscious
+            
+        entity animal, sub victim,
+            owns size,
+            owns species;
+            
+            entity dog, sub animal;
+            entity cat, sub animal;
+
+  # ============ Relations ============
+  relation assign_priority,
+    owns timestamp,
+    relates priority_scores,
+    relates patient;
+
+  relation assigned_to,
+    owns timestamp,
+    relates robot,
+    relates mission;
+
+  relation located_at,
+    owns timestamp,
+    relates subject,
+    relates location;
+
+  relation located_in,
+    relates subject,
+    relates container;
+
+  relation exchange,
+    owns timestamp,
+    relates exchange_to,    # robot receiving info
+    relates info;           # mission/object info
+
+  relation incident_location,
+    relates subject,         # fire/hazard
+    relates affected_room;
+
+  relation rescue_action,
+    owns timestamp,
+    owns status,             # initiated/in_progress/completed/failed
+    relates rescuer,         # robot
+    relates rescued_object;  # victim
+
+  relation mission_event,
+    owns timestamp,
+    owns description,
+    relates mission,
+    relates event_object;    # What happened (object detected, rescued, etc.)
+
+  # ============ Functions ============
+  
+  fun distance($coord1: coordinates, $coord2: coordinates) -> double:
+  match
+    $coord1 has x_pos $x1, has y_pos $y1, has z_pos $z1;
+    $coord2 has x_pos $x2, has y_pos $y2, has z_pos $z2;
+    let $dx = $x1 - $x2;
+    let $dy = $y1 - $y2;
+    let $dz = $z1 - $z2;
+    let $distance = ($dx * $dx + $dy * $dy + $dz * $dz)^0.5;
+  return first $distance;
+
+  fun calculate_priority($object: victim, $fire_coord: coordinates) -> double:
+  match
+    $object isa victim;
+    $loc_at isa located_at, links (subject: $object, location: $obj_coord);
+    $obj_coord isa coordinates;
+    let $distance = distance($obj_coord, $fire_coord);
+    
+    # Base priority by type and status
+    {
+      $object isa human;
+      let $base_priority = 100.0;
+      {
+        $object has status "unconscious"; 
+        let $status_bonus = 50.0;
+      } or {
+        $object has status "conscious"; 
+        let $status_bonus = 30.0;
+      };
+
+    } or {
+      $object isa dog;
+      let $base_priority = 70.0;
+      {
+        $object has size "large"; 
+        let $size_bonus = 20.0;
+      } or {
+        $object has size "medium"; 
+        let $size_bonus = 10.0;
+      } or {
+        $object has size "small"; 
+        let $size_bonus = 5.0;
+      };
+
+      let $status_bonus = $size_bonus;
+    } or {
+      $object isa cat;
+      let $base_priority = 60.0;
+      let $status_bonus = 10.0;
+    };
+    
+    # Distance scoring with safety check
+    {
+      $distance < 1;
+      let $distance_score = 50.0;
+    } or {
+      $distance >= 1;
+      let $distance_score = 50.0 / $distance;
+    };
+    
+    let $priority = $base_priority + $status_bonus + $distance_score;
+  return first $priority;
+  
+  # Find nearest robot to a location
+  fun safe_evacuation_route($start_room: room, $victim: victim) -> {room}:
+  match
+  $victim isa victim;
+  $start_room isa room;
+
+  # Find all safe rooms (no active fire)
+  $safe_room isa room;
+  not {
+	$hazard isa fire, has fire_status "active";
+	$hazard_loc isa located_in, links (subject: $hazard, container: $safe_room);
+  };
+
+#Room connectivity (simplified - in real implementation would use actual building layout)
+$connected_room isa room;
+
+# Victim constraints
+{
+	$victim isa human, has status "unconscious";
+	let $mobility_constraint = "high";
+} or {
+	$victim isa human, has status "conscious";
+	let $mobility_constraint ="medium";
+} or {
+	$victim isa animal;
+	let $mobility_constraint = "low";
+};
+
+# Calculate route safety score for each potential path
+let $distance_to_safe = 1.0;  # Simplified - would use graph traversal
+
+# Prioritize routes based on victim type and condition
+{
+	$mobility_constraint == "high";
+	let $route_priority = 1.0 / $distance_to_safe;  # Shortest path for immobile
+} or {
+	$mobility_constraint == "medium";
+	let $route_priority = 0.8 / $distance_to_safe + 0.2;  # Balance safety/distance
+} or {
+	let $route_priority = 0.5 / $distance_to_safe + 0.5;  # Prefer safer routes
+};
+
+sort $route_priority desc;
+return {$safe_room};  # Returns ordered list of safe rooms forming evacuation path

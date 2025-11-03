@@ -1,0 +1,53 @@
+ match
+ $fire isa fire;
+ $loc isa located_at, links (subject: $fire, location: $fire_coord);
+ $fire_coord isa coordinates, has x_pos $x_fire, has y_pos $y_fire, has z_pos $z_fire;
+
+
+
+
+ { 
+ $obj isa dog;
+ $obj has confidence $conf;
+ $obj has size $status;
+ } or {
+ $obj isa human;
+ $obj has confidence $conf;
+ $obj has status $status;
+ };
+
+ $loc1 isa located_at, links (subject:$obj, location:$obj_coord);
+ $obj_coord isa coordinates, has x_pos $x_pos, has y_pos $y_pos, has z_pos $z_pos;
+
+ let $dist = distance($fire_coord, $obj_coord);
+ let $priority_score = calculate_priority($obj, $fire_coord);
+#select $priority_score;
+ 
+
+insert
+$coord1 isa coordinates, has x_pos 1.0, has y_pos 2.0, has z_pos 3.0;
+$coord2 isa coordinates, has x_pos 5.0, has y_pos 5.0, has z_pos 5.0;
+$coord3 isa coordinates, has x_pos 5.0, has y_pos 10.0, has z_pos 5.0;
+$loc1 isa located_at(subject: $human1, location: $coord1);
+$loc2 isa located_at(subject: $dog1, location: $coord2);
+$loc3 isa located_at(subject: $human2, location: $coord3);
+
+  
+  # Fire location
+  $fire_coord isa coordinates, has x_pos 10.0, has y_pos 10.0, has z_pos 0.0;
+  $fire isa fire, has object_id "fire_001", has fire_status "active", has confidence 0.9, has last_updated 2024-10-14T16:23:00;
+  
+  # Rooms
+  $safe_room isa room, has room_id "room_safe", has name "Safe Room";
+  $danger_room isa room, has room_id "room_danger", has name "Danger Room";
+  
+  # Victims for priority testing
+  $human1 isa human, has object_id "human_001", has status "unconscious", has health_status "critical", has confidence 0.95, has last_updated 2024-10-14T16:23:00;
+  $human2 isa human, has object_id "human_002", has status "conscious", has health_status "injured", has confidence 0.85, has last_updated 2024-10-14T16:23:00;
+  $dog1 isa dog, has object_id "dog_001", has size "large", has species "German Shepherd", has health_status "healthy", has confidence 0.8, has last_updated 2024-10-14T16:23:00;
+  
+  # Location relations
+  located_at (subject: $human1, location: $coord1);
+  located_at (subject: $fire, location: $fire_coord);
+  located_in (subject: $fire, container: $danger_room);
+
